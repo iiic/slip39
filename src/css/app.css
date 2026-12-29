@@ -9,8 +9,15 @@ body {
     top: 5px;
     right: 5px;
 }
-.generate {
+.generate,
+summary,
+label.input-group-addon {
     cursor: pointer;
+}
+summary {
+    display: list-item;
+    margin-bottom: 15px;
+    padding-left: 5px;
 }
 .prototype {
     color: #FF0000;

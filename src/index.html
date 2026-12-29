@@ -1,8 +1,23 @@
 <!DOCTYPE html>
+<!--
+    Modified copy of https://iancoleman.io/slip39/ (v0.0.3).
+    - The random values used to split the secret are shown in the form and can be
+      edited.
+    - The Master Secret is checked for typos, it must contain only hex chars and
+      their count must be a multiple of 4.
+    - The bundled slip39-js is updated from 0.1.7 to 0.1.9, which adds extendable
+      backups. They are off by default, so the same input gives the same words as
+      in the original page.
+    - Extra spaces between the words of a share are ignored.
+    Changed parts: the "Extendable Backup" row and the "Random Values" section of
+    the form, the UI script at the end of this file, and slip39-js. These functions
+    differ from the published slip39-js 0.1.9: fromArray(), buildRecursive(),
+    splitSecret() and mnemonicToIndices().
+-->
 <html>
     <head>
         <meta charset="utf-8" />
-        <title>SLIP39 - Mnemonic Shares</title>
+        <title>SLIP39 - Mnemonic Shares (editable random values, hex check, extendable backups)</title>
         <link rel="stylesheet" href="css/bootstrap-3.3.7.css">
         <link rel="stylesheet" href="css/app.css">
         <meta content="Split Share mnemonic codes for SLIP39" name="description"/>
@@ -15,7 +30,7 @@
         <div class="container">
             <h1 class="prototype">EXPERIMENTAL PROTOTYPE</h1>
             <h1>SLIP39 Mnemonic Shares</h1>
-            <p class="version">v0.0.3</p>
+            <p class="version">v0.0.3, modified: editable random values, hex check, extendable backups, own base text</p>
             <hr>
             <div id="create" class="row">
                 <div class="col-md-12">
@@ -35,6 +50,47 @@
                                 <h3>Secret</h3>
                             </div>
                         </div>
+                        <details open>
+                            <summary class="col-sm-offset-2">Calculate the master secret from your own text (optional)</summary>
+                            <div class="form-group">
+                                <label for="base-text" class="col-sm-2 control-label">
+                                    Base Text
+                                </label>
+                                <div class="col-sm-10">
+                                    <textarea id="base-text" class="form-control" rows="3" placeholder="eg numbers from dice rolls 4163526..." autocomplete="off" autocapitalize="off" spellcheck="false" writingsuggestions="false"></textarea>
+                                    <p id="base-text-error" class="hidden text-danger"></p>
+                                    <p class="help-block">
+                                    The same text always gives the same master secret. Every character counts, including spaces and line breaks.
+                                    </p>
+                                    <p class="help-block">
+                                    <strong>Whoever guesses the text has the secret.</strong> Do not use a sentence, quote or password made up by a person.
+                                    Use something random, for example dice rolls: at least 50 for 128 bits, 100 for 256 bits.
+                                    </p>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label for="base-text-hash" class="col-sm-2 control-label">
+                                    SHA-256 Hash
+                                </label>
+                                <div class="col-sm-10">
+                                    <input id="base-text-hash" type="text" class="form-control" autocomplete="off" readonly="readonly">
+                                    <p id="base-text-hash-error" class="hidden text-danger">
+                                    The master secret below was changed, it does not come from this text.
+                                    </p>
+                                    <p class="help-block">
+                                    The first
+                                    <select id="base-text-strength" autocomplete="off" aria-label="Length of the master secret in bits">
+                                        <option>128</option>
+                                        <option>160</option>
+                                        <option>192</option>
+                                        <option>224</option>
+                                        <option>256</option>
+                                    </select>
+                                    bits of the hash are the master secret.
+                                    </p>
+                                </div>
+                            </div>
+                        </details>
                         <div class="form-group">
                             <div class="col-sm-2"></div>
                             <div class="col-sm-10">
@@ -47,6 +103,10 @@
                                     <a id="strength-192" class="btn btn-default generate" data-strength="192">192 bits</a>
                                     <a id="strength-224" class="btn btn-default generate" data-strength="224">224 bits</a>
                                     <a id="strength-256" class="btn btn-default generate" data-strength="256">256 bits</a>
+                                </p>
+                                <p class="help-block">
+                                An alternative to your own text above. Generates a random base text, shows it there and calculates
+                                the master secret from its hash.
                                 </p>
                             </div>
                         </div>
@@ -96,6 +156,51 @@
                                 </p>
                             </div>
                         </div>
+                        <div class="form-group">
+                            <label for="extendable" class="col-sm-2 control-label">
+                                Extendable Backup
+                            </label>
+                            <div class="col-sm-10">
+                                <div class="checkbox">
+                                    <label>
+                                        <input id="extendable" type="checkbox"> Create shares in the extendable format
+                                    </label>
+                                </div>
+                                <p class="help-block">
+                                SLIP39 now asks for this format in new backups. It gives different words for the same secret,
+                                leave it off to get the same words as the original page. Combine reads both formats.
+                                </p>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <div class="col-sm-2"></div>
+                            <div class="col-sm-10">
+                                <h3>Random Values</h3>
+                                <p>
+                                    Used to split the secret. Any change above generates new ones,
+                                    except those with 'Keep' checked. Editing a value checks it for you.
+                                </p>
+                                <p>
+                                    <button id="new-random" type="button" class="btn btn-default">New random values</button>
+                                </p>
+                            </div>
+                        </div>
+                        <div id="random-values"></div>
+                        <template id="random-row">
+                            <div class="form-group">
+                                <label class="col-sm-2 control-label"></label>
+                                <div class="col-sm-10">
+                                    <div class="input-group">
+                                        <input type="text" class="form-control" autocomplete="off" spellcheck="false">
+                                        <label class="input-group-addon">
+                                            <input type="checkbox" autocomplete="off"> Keep
+                                        </label>
+                                    </div>
+                                    <p class="hidden text-danger"></p>
+                                    <p class="help-block"></p>
+                                </div>
+                            </div>
+                        </template>
                         <div class="form-group">
                             <div class="col-sm-2"></div>
                             <div class="col-sm-10">

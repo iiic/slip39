@@ -2,12 +2,15 @@
   "name": "slip39-tool-external-libs",
   "version": "0.1.0",
   "scripts": {
+    "postinstall": "patch-package",
     "build": "browserify libs.js --standalone slip39libs > ../src/js/slip39-libs.js"
   },
   "dependencies": {
-    "slip39": "0.1.7"
+    "create-hash": "^1.2.0",
+    "slip39": "0.1.9"
   },
   "devDependencies": {
-    "browserify": "^16.2.3"
+    "browserify": "^16.2.3",
+    "patch-package": "^8.0.1"
   }
 }

@@ -1,0 +1,103 @@
+diff --git a/node_modules/slip39/src/slip39.js b/node_modules/slip39/src/slip39.js
+index aff1c16..4b5b9ae 100644
+--- a/node_modules/slip39/src/slip39.js
++++ b/node_modules/slip39/src/slip39.js
+@@ -55,6 +55,11 @@ class Slip39 {
+       iterationExponent = 0,
+       extendableBackupFlag = 1,
+       title = "My default slip39 shares",
++      // Random values for splitting the master secret into the group shares.
++      // The ones which are not given are generated.
++      identifier = slipHelper.generateIdentifier(),
++      randomPart,
++      randomShares,
+     } = {},
+   ) {
+     if (masterSecret.length * 8 < slipHelper.MIN_ENTROPY_BITS) {
+@@ -89,7 +94,9 @@ class Slip39 {
+       }
+     });
+ 
+-    const identifier = slipHelper.generateIdentifier();
++    if (identifier.length !== 2 || identifier[0] > 0x7f) {
++      throw Error("The identifier must be a 15-bit number given as 2 bytes.");
++    }
+ 
+     const slip = new Slip39({
+       iterationExponent: iterationExponent,
+@@ -112,13 +119,15 @@ class Slip39 {
+       groups,
+       encryptedMasterSecret,
+       threshold,
++      undefined,
++      { randomPart, randomShares },
+     );
+ 
+     slip.root = root;
+     return slip;
+   }
+ 
+-  buildRecursive(currentNode, nodes, secret, threshold, index) {
++  buildRecursive(currentNode, nodes, secret, threshold, index, random) {
+     // It means it's a leaf.
+     if (nodes.length === 0) {
+       const mnemonic = slipHelper.encodeMnemonic(
+@@ -141,6 +150,7 @@ class Slip39 {
+       threshold,
+       nodes.length,
+       secret,
++      random,
+     );
+     let children = [];
+     let idx = 0;
+diff --git a/node_modules/slip39/src/slip39_helper.js b/node_modules/slip39/src/slip39_helper.js
+index 8bcb956..b320d59 100644
+--- a/node_modules/slip39/src/slip39_helper.js
++++ b/node_modules/slip39/src/slip39_helper.js
+@@ -234,7 +234,7 @@ function createDigest(randomData, sharedSecret) {
+   return Array.prototype.slice.call(result, 0);
+ }
+ 
+-function splitSecret(threshold, shareCount, sharedSecret) {
++function splitSecret(threshold, shareCount, sharedSecret, random = {}) {
+   if (threshold <= 0) {
+     throw Error(
+       `The requested threshold (${threshold}) must be a positive integer.`,
+@@ -259,15 +259,24 @@ function splitSecret(threshold, shareCount, sharedSecret) {
+ 
+   const randomShareCount = threshold - 2;
+ 
+-  const randomPart = randomBytes(sharedSecret.length - DIGEST_LENGTH);
++  if (random.randomShares && random.randomShares.length !== randomShareCount) {
++    throw Error(
++      `The number of random shares (${random.randomShares.length}) must be ${randomShareCount}.`,
++    );
++  }
++
++  const randomPart =
++    random.randomPart || randomBytes(sharedSecret.length - DIGEST_LENGTH);
+   const digest = createDigest(randomPart, sharedSecret);
+ 
+   let baseShares = new Map();
+   let shares = [];
+   if (randomShareCount) {
+-    shares = Array().slip39Generate(randomShareCount, () =>
+-      randomBytes(sharedSecret.length),
+-    );
++    shares = random.randomShares
++      ? random.randomShares.slice()
++      : Array().slip39Generate(randomShareCount, () =>
++          randomBytes(sharedSecret.length),
++        );
+     shares.forEach((item, idx) => {
+       baseShares.set(idx, item);
+     });
+@@ -460,7 +469,7 @@ function mnemonicToIndices(mnemonic) {
+     );
+   }
+ 
+-  const words = mnemonic.toLowerCase().split(" ");
++  const words = mnemonic.toLowerCase().trim().split(/\s+/);
+   const result = words.reduce((prev, item) => {
+     const index = WORD_LIST_MAP[item];
+     if (typeof index === "undefined") {
