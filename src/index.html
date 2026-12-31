@@ -1,18 +1,27 @@
 <!DOCTYPE html>
 <!--
-    Modified copy of https://iancoleman.io/slip39/ (v0.0.3).
+    v0.0.5, modified copy of https://iancoleman.io/slip39/ (v0.0.3).
     - The random values used to split the secret are shown in the form and can be
       edited.
     - The Master Secret is checked for typos, it must contain only hex chars and
       their count must be a multiple of 4.
     - The bundled slip39-js is updated from 0.1.7 to 0.1.9, which adds extendable
-      backups. They are off by default, so the same input gives the same words as
-      in the original page.
+      backups.
+    - Shares are created as in new Trezor backups: extendable and with iteration
+      exponent 1. Turn both off to get the same words as in the original page.
     - Extra spaces between the words of a share are ignored.
-    Changed parts: the "Extendable Backup" row and the "Random Values" section of
-    the form, the UI script at the end of this file, and slip39-js. These functions
-    differ from the published slip39-js 0.1.9: fromArray(), buildRecursive(),
-    splitSecret() and mnemonicToIndices().
+    - A passphrase with chars not allowed by SLIP39 is reported. Create did not
+      say why there are no shares and Combine showed a wrong Master Secret.
+    - Pictures show what the bits of new and existing words mean, and the new
+      shares as points of a curve.
+    Changed parts: the "Extendable Backup" and "Iteration Exponent" rows, errors
+    under both passphrases, the "Random Values", "What the Words Contain" and
+    "Graph of the Shares" sections, the source code links and "Licenses" at the
+    end of the page, the UI script at the end of this file, and
+    slip39-js. These functions differ from the published slip39-js 0.1.9:
+    fromArray(), buildRecursive(), splitSecret() and mnemonicToIndices(). The
+    pictures also need its helper, so it is available as slip39libs.slip39Helper
+    and exports decodeMnemonic() and interpolate() too.
 -->
 <html>
     <head>
@@ -27,10 +36,11 @@
         <link type="image/x-icon" rel="icon" href="data:image/x-icon;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQEAYAAABPYyMiAAAABmJLR0T///////8JWPfcAAAACXBIWXMAAABIAAAASABGyWs+AAAAF0lEQVRIx2NgGAWjYBSMglEwCkbBSAcACBAAAeaR9cIAAAAASUVORK5CYII=" />
     </head>
     <body>
+        <div id="tip" class="hidden"></div>
         <div class="container">
             <h1 class="prototype">EXPERIMENTAL PROTOTYPE</h1>
             <h1>SLIP39 Mnemonic Shares</h1>
-            <p class="version">v0.0.3, modified: editable random values, hex check, extendable backups, own base text</p>
+            <p class="version">v0.0.5, modified: editable random values, hex and passphrase check, extendable backups, iteration exponent, own base text, pictures of the shares</p>
             <hr>
             <div id="create" class="row">
                 <div class="col-md-12">
@@ -127,6 +137,7 @@
                             </label>
                             <div class="col-sm-10">
                                 <input id="passphrase" type="text" class="form-control" placeholder="eg MySecretPasshprase">
+                                <p id="passphrase-error" class="hidden text-danger"></p>
                             </div>
                         </div>
                         <div class="form-group">
@@ -163,29 +174,51 @@
                             <div class="col-sm-10">
                                 <div class="checkbox">
                                     <label>
-                                        <input id="extendable" type="checkbox"> Create shares in the extendable format
+                                        <input id="extendable" type="checkbox" autocomplete="off" checked> Create shares in the extendable format
                                     </label>
                                 </div>
                                 <p class="help-block">
-                                SLIP39 now asks for this format in new backups. It gives different words for the same secret,
-                                leave it off to get the same words as the original page. Combine reads both formats.
+                                On for wallets created by Trezor since firmware 2.7.2 (June 2024), SLIP39 asks for it in new backups.
+                                It was off in firmware 2.1.3 (August 2019) to 2.7.0 (March 2024) and in the original page.
                                 </p>
                             </div>
                         </div>
                         <div class="form-group">
-                            <div class="col-sm-2"></div>
+                            <label for="iteration-exponent" class="col-sm-2 control-label">
+                                Iteration Exponent
+                            </label>
                             <div class="col-sm-10">
-                                <h3>Random Values</h3>
-                                <p>
-                                    Used to split the secret. Any change above generates new ones,
-                                    except those with 'Keep' checked. Editing a value checks it for you.
+                                <div class="checkbox">
+                                    <label>
+                                        <input id="iteration-exponent" type="checkbox" autocomplete="off" checked> Checked is 1 (20000 iterations of PBKDF2), unchecked is 0 (10000)
+                                    </label>
+                                </div>
+                                <p class="help-block">
+                                On for wallets created by every released Trezor firmware with SLIP39, since 2.1.3 (August 2019).
+                                It was off only in the original page and in this page up to v0.0.3.
                                 </p>
-                                <p>
-                                    <button id="new-random" type="button" class="btn btn-default">New random values</button>
+                                <p class="help-block">
+                                To create the same words again, set both as they were when the words were created.
+                                Combine reads all of these formats.
                                 </p>
                             </div>
                         </div>
-                        <div id="random-values"></div>
+                        <details id="random-section" open>
+                            <summary class="col-sm-offset-2"><h3>Random Values</h3></summary>
+                            <div class="form-group">
+                                <div class="col-sm-2"></div>
+                                <div class="col-sm-10">
+                                    <p>
+                                        Used to split the secret. Any change above generates new ones,
+                                        except those with 'Keep' checked. Editing a value checks it for you.
+                                    </p>
+                                    <p>
+                                        <button id="new-random" type="button" class="btn btn-default">New random values</button>
+                                    </p>
+                                </div>
+                            </div>
+                            <div id="random-values"></div>
+                        </details>
                         <template id="random-row">
                             <div class="form-group">
                                 <label class="col-sm-2 control-label"></label>
@@ -213,6 +246,58 @@
                                 <textarea id="new-shares" class="form-control" rows="10" placeholder="Shares will be shown here"></textarea>
                             </div>
                         </div>
+                        <details id="words-section">
+                            <summary class="col-sm-offset-2"><h3>What the Words Contain</h3></summary>
+                            <div class="form-group">
+                                <div class="col-sm-2"></div>
+                                <div class="col-sm-10">
+                                    <p>
+                                        Every word stands for 10 bits. A tall bar is 1, a short one is 0,
+                                        the color shows what the bits belong to.
+                                    </p>
+                                    <div id="words" class="picture"></div>
+                                </div>
+                            </div>
+                        </details>
+                        <details id="graph-section">
+                            <summary class="col-sm-offset-2"><h3>Graph of the Shares</h3></summary>
+                            <div class="form-group">
+                                <div class="col-sm-2"></div>
+                                <div class="col-sm-10">
+                                    <p>
+                                        The master secret is encrypted with the passphrase first. Then each byte
+                                        of the encrypted master secret is one point of a curve and every share
+                                        gets another point of it. The threshold says how many points are needed
+                                        to find the curve.
+                                    </p>
+                                    <div id="graph" class="picture"></div>
+                                </div>
+                            </div>
+                        </details>
+                        <template id="graph-content">
+                            <p>
+                                Byte
+                                <select id="graph-byte" autocomplete="off" aria-label="Byte of the encrypted master secret"></select>
+                                of <span id="graph-length"></span>, each has its own curve.
+                            </p>
+                            <p id="graph-shares" role="group" aria-label="Shares you have">
+                                Shares you have:
+                            </p>
+                            <p id="graph-result" role="status"></p>
+                            <p id="graph-legend" class="graph-legend"></p>
+                            <div class="graphs">
+                                <figure>
+                                    <h4>The Idea</h4>
+                                    <svg id="graph-idea" role="img" aria-labelledby="graph-idea-text"></svg>
+                                    <figcaption id="graph-idea-text" class="help-block"></figcaption>
+                                </figure>
+                                <figure>
+                                    <h4>The Real Numbers</h4>
+                                    <svg id="graph-real" role="img" aria-labelledby="graph-real-text graph-result"></svg>
+                                    <figcaption id="graph-real-text" class="help-block"></figcaption>
+                                </figure>
+                            </div>
+                        </template>
                     </form>
                 </div>
             </div>
@@ -237,6 +322,7 @@
                             </label>
                             <div class="col-sm-10">
                                 <input id="decrypter" type="text" class="form-control">
+                                <p id="decrypter-error" class="hidden text-danger"></p>
                             </div>
                         </div>
                         <div class="form-group">
@@ -248,6 +334,20 @@
                                 <p id="reconstructed-error" class="text-danger">
                             </div>
                         </div>
+                        <details id="existing-words-section">
+                            <summary class="col-sm-offset-2"><h3>What the Words Contain</h3></summary>
+                            <div class="form-group">
+                                <div class="col-sm-2"></div>
+                                <div class="col-sm-10">
+                                    <p>
+                                        Every word stands for 10 bits. A tall bar is 1, a short one is 0,
+                                        the color shows what the bits belong to. One share is enough to
+                                        see it, also without the passphrase.
+                                    </p>
+                                    <div id="existing-words" class="picture"></div>
+                                </div>
+                            </div>
+                        </details>
                     </form>
                 </div>
             </div>
@@ -260,7 +360,15 @@
                     <h2>This project is 100% open-source code</h2>
 
                     <p>
-                        <span>Get the source code from the repository</span>
+                        <span>Get the source code of this modified version from the repository</span>
+                        -
+                        <a href="https://github.com/iiic/slip39" target="_blank">
+                            https://github.com/iiic/slip39
+                        </a>
+                    </p>
+
+                    <p>
+                        <span>It is based on the original project by Ian Coleman</span>
                         -
                         <a href="https://github.com/iancoleman/slip39" target="_blank">
                             https://github.com/iancoleman/slip39
@@ -289,6 +397,191 @@
                             http://getbootstrap.com/
                         </a>
                     </p>
+
+                    <details>
+                        <summary><h3>Licenses</h3></summary>
+                        <p>
+                            The license and the copyright notice of each part of this page. The texts of the licenses are below the table,
+                            the copyright notice mentioned in them is the one in the table.
+                        </p>
+                        <!-- The packages are those in js/slip39-libs.js, update them when it is built again. -->
+                        <table class="table table-condensed">
+                            <thead>
+                                <tr><th>Part</th><th>License</th><th>Copyright</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><th colspan="3">Page and libraries</th></tr>
+                                <tr><td>SLIP39 tool (this page), modified in this version</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) Ian Coleman</td></tr>
+                                <tr><td>slip39-js 0.1.9, modified in this version</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) 2019 Pal Dorogi "ilap"&lt;pal.dorogi@gmail.com&gt;</td></tr>
+                                <tr><td>jQuery 3.2.1</td><td><a href="#license-mit">MIT</a></td><td>Copyright JS Foundation and other contributors, https://js.foundation/</td></tr>
+                                <tr><td>Sizzle 2.3.3, part of jQuery</td><td><a href="#license-mit">MIT</a></td><td>Copyright jQuery Foundation and other contributors, https://jquery.org/</td></tr>
+                                <tr><td>Bootstrap 3.3.7</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) 2011-2016 Twitter, Inc.</td></tr>
+                                <tr><td>normalize.css 3.0.3, part of Bootstrap</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) Nicolas Gallagher and Jonathan Neal</td></tr>
+                            </tbody>
+                            <tbody>
+                                <tr><th colspan="3">Packages bundled with slip39-js to make it work in the browser</th></tr>
+                                <tr><td>asn1.js 4.10.1</td><td><a href="#license-mit">MIT</a></td><td>Copyright Fedor Indutny, 2013.</td></tr>
+                                <tr><td>base64-js 1.3.1</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) 2014 Jameson Little</td></tr>
+                                <tr><td>bn.js 4.12.0</td><td><a href="#license-mit">MIT</a></td><td>Copyright Fedor Indutny, 2015.</td></tr>
+                                <tr><td>brorand 1.1.0</td><td><a href="#license-mit">MIT</a></td><td>Copyright Fedor Indutny, 2014.</td></tr>
+                                <tr><td>browser-pack 6.1.0</td><td><a href="#license-mit">MIT</a></td><td>Not stated, the author is James Halliday.</td></tr>
+                                <tr><td>browserify-aes 1.2.0</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) 2014-2017 browserify-aes contributors</td></tr>
+                                <tr><td>browserify-cipher 1.0.1</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) 2014-2017 Calvin Metcalf &amp; contributors</td></tr>
+                                <tr><td>browserify-des 1.0.2</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) 2014-2017 Calvin Metcalf, Fedor Indutny &amp; contributors</td></tr>
+                                <tr><td>browserify-rsa 4.0.1</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) 2014-2015 Calvin Metcalf &amp; contributors</td></tr>
+                                <tr><td>browserify-sign 4.0.4</td><td><a href="#license-isc">ISC</a></td><td>Copyright (c) 2014-2015 Calvin Metcalf and browserify-sign contributors</td></tr>
+                                <tr><td>buffer 5.4.3</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) Feross Aboukhadijeh, and other contributors.</td></tr>
+                                <tr><td>buffer-xor 1.0.3</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) 2015 Daniel Cousens</td></tr>
+                                <tr><td>cipher-base 1.0.4</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) 2017 crypto-browserify contributors</td></tr>
+                                <tr><td>core-util-is 1.0.2</td><td><a href="#license-mit">MIT</a></td><td>Copyright Node.js contributors. All rights reserved.</td></tr>
+                                <tr><td>create-ecdh 4.0.3</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) 2014-2017 createECDH contributors</td></tr>
+                                <tr><td>create-hash 1.2.0</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) 2017 crypto-browserify contributors</td></tr>
+                                <tr><td>create-hmac 1.1.7</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) 2017 crypto-browserify contributors</td></tr>
+                                <tr><td>crypto-browserify 3.12.0</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) 2013 Dominic Tarr</td></tr>
+                                <tr><td>des.js 1.0.1</td><td><a href="#license-mit">MIT</a></td><td>Copyright Fedor Indutny, 2015.</td></tr>
+                                <tr><td>diffie-hellman 5.0.3</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) 2017 Calvin Metcalf</td></tr>
+                                <tr><td>elliptic 6.5.4</td><td><a href="#license-mit">MIT</a></td><td>Copyright Fedor Indutny, 2014.</td></tr>
+                                <tr><td>events 2.1.0</td><td><a href="#license-mit">MIT</a></td><td>Copyright Joyent, Inc. and other Node contributors.</td></tr>
+                                <tr><td>evp_bytestokey 1.0.3</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) 2017 crypto-browserify contributors</td></tr>
+                                <tr><td>hash-base 3.0.4</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) 2016 Kirill Fomichev</td></tr>
+                                <tr><td>hash.js 1.1.7</td><td><a href="#license-mit">MIT</a></td><td>Copyright Fedor Indutny, 2014.</td></tr>
+                                <tr><td>hmac-drbg 1.0.1</td><td><a href="#license-mit">MIT</a></td><td>Copyright Fedor Indutny, 2017.</td></tr>
+                                <tr><td>ieee754 1.1.13</td><td><a href="#license-bsd-ieee754">BSD 3-Clause</a></td><td>Copyright 2008 Fair Oaks Labs, Inc.</td></tr>
+                                <tr><td>inherits 2.0.4</td><td><a href="#license-isc">ISC</a></td><td>Copyright (c) Isaac Z. Schlueter</td></tr>
+                                <tr><td>is-buffer 1.1.6</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) Feross Aboukhadijeh</td></tr>
+                                <tr><td>isarray 1.0.0</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) 2013 Julian Gruber &lt;julian@juliangruber.com&gt;</td></tr>
+                                <tr><td>md5.js 1.3.5</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) 2016 Kirill Fomichev</td></tr>
+                                <tr><td>miller-rabin 4.0.1</td><td><a href="#license-mit">MIT</a></td><td>Copyright Fedor Indutny, 2014.</td></tr>
+                                <tr><td>minimalistic-assert 1.0.1</td><td><a href="#license-isc">ISC</a></td><td>Copyright 2015 Calvin Metcalf</td></tr>
+                                <tr><td>minimalistic-crypto-utils 1.0.1</td><td><a href="#license-mit">MIT</a></td><td>Copyright Fedor Indutny, 2017.</td></tr>
+                                <tr><td>parse-asn1 5.1.5</td><td><a href="#license-isc">ISC</a></td><td>Copyright (c) 2017, crypto-browserify contributors</td></tr>
+                                <tr><td>pbkdf2 3.0.17</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) 2014 Daniel Cousens</td></tr>
+                                <tr><td>process 0.11.10</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) 2013 Roman Shtylman &lt;shtylman@gmail.com&gt;</td></tr>
+                                <tr><td>process-nextick-args 2.0.1</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) 2015 Calvin Metcalf</td></tr>
+                                <tr><td>public-encrypt 4.0.3</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) 2017 Calvin Metcalf</td></tr>
+                                <tr><td>randombytes 2.1.0</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) 2017 crypto-browserify</td></tr>
+                                <tr><td>randomfill 1.0.4</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) 2017 crypto-browserify</td></tr>
+                                <tr><td>readable-stream 2.3.6</td><td><a href="#license-mit">MIT</a></td><td>Copyright Node.js contributors. All rights reserved.<br>Copyright Joyent, Inc. and other Node contributors. All rights reserved.</td></tr>
+                                <tr><td>ripemd160 2.0.2</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) 2016 crypto-browserify</td></tr>
+                                <tr><td>safe-buffer 5.1.2, 5.2.0</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) Feross Aboukhadijeh</td></tr>
+                                <tr><td rowspan="2">sha.js 2.4.11</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) 2013-2018 sha.js contributors</td></tr>
+                                <tr><td><a href="#license-bsd-sha">BSD 3-Clause</a></td><td>Copyright (c) 1998 - 2009, Paul Johnston &amp; Contributors<br>All rights reserved.</td></tr>
+                                <tr><td>stream-browserify 2.0.2</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) James Halliday</td></tr>
+                                <tr><td>string_decoder 1.1.1, 1.3.0</td><td><a href="#license-mit">MIT</a></td><td>Copyright Node.js contributors. All rights reserved.<br>Copyright Joyent, Inc. and other Node contributors. All rights reserved.</td></tr>
+                                <tr><td>timers-browserify 1.4.2</td><td><a href="#license-mit">MIT</a></td><td>Copyright © 2012 J. Ryan Stinnett &lt;jryans@gmail.com&gt;</td></tr>
+                                <tr><td>umd 3.0.3</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) 2013 Forbes Lindesay</td></tr>
+                                <tr><td>util-deprecate 1.0.2</td><td><a href="#license-mit">MIT</a></td><td>Copyright (c) 2014 Nathan Rajlich &lt;nathan@tootallnate.net&gt;</td></tr>
+                                <tr><td>vm-browserify 1.1.2</td><td><a href="#license-mit">MIT</a></td><td>Not stated, the author is James Halliday.</td></tr>
+                            </tbody>
+                        </table>
+                        <h4 id="license-mit">MIT License</h4>
+                        <div class="well well-sm">
+                            <p>
+                                Permission is hereby granted, free of charge, to any person obtaining a copy
+                                of this software and associated documentation files (the "Software"), to deal
+                                in the Software without restriction, including without limitation the rights
+                                to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+                                copies of the Software, and to permit persons to whom the Software is
+                                furnished to do so, subject to the following conditions:
+                            </p>
+                            <p>
+                                The above copyright notice and this permission notice shall be included in all
+                                copies or substantial portions of the Software.
+                            </p>
+                            <p>
+                                THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+                                IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+                                FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+                                AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+                                LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+                                OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+                                SOFTWARE.
+                            </p>
+                        </div>
+                        <h4 id="license-isc">ISC License</h4>
+                        <div class="well well-sm">
+                            <p>
+                                Permission to use, copy, modify, and/or distribute this software for any
+                                purpose with or without fee is hereby granted, provided that the above
+                                copyright notice and this permission notice appear in all copies.
+                            </p>
+                            <p>
+                                THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+                                REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY
+                                AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+                                INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+                                LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
+                                OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+                                PERFORMANCE OF THIS SOFTWARE.
+                            </p>
+                        </div>
+                        <h4 id="license-bsd-ieee754">BSD 3-Clause License of ieee754</h4>
+                        <div class="well well-sm">
+                            <p>
+                                Redistribution and use in source and binary forms, with or without
+                                modification, are permitted provided that the following conditions are met:
+                            </p>
+                            <p>
+                                1. Redistributions of source code must retain the above copyright notice, this
+                                list of conditions and the following disclaimer.
+                            </p>
+                            <p>
+                                2. Redistributions in binary form must reproduce the above copyright notice,
+                                this list of conditions and the following disclaimer in the documentation
+                                and/or other materials provided with the distribution.
+                            </p>
+                            <p>
+                                3. Neither the name of the copyright holder nor the names of its contributors
+                                may be used to endorse or promote products derived from this software without
+                                specific prior written permission.
+                            </p>
+                            <p>
+                                THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+                                AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+                                IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+                                DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+                                FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+                                DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+                                SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+                                CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+                                OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+                                OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+                            </p>
+                        </div>
+                        <h4 id="license-bsd-sha">BSD 3-Clause License of sha.js</h4>
+                        <div class="well well-sm">
+                            <p>
+                                Redistribution and use in source and binary forms, with or without
+                                modification, are permitted provided that the following conditions are met:
+                            </p>
+                            <p>
+                                Redistributions of source code must retain the above copyright notice, this
+                                list of conditions and the following disclaimer.
+                            </p>
+                            <p>
+                                Redistributions in binary form must reproduce the above copyright notice, this
+                                list of conditions and the following disclaimer in the documentation and/or
+                                other materials provided with the distribution.
+                            </p>
+                            <p>
+                                Neither the name of the author nor the names of its contributors may be used
+                                to endorse or promote products derived from this software without specific
+                                prior written permission.
+                            </p>
+                            <p>
+                                THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+                                AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+                                IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+                                DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE
+                                FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+                                DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+                                SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+                                CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+                                OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+                                OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+                            </p>
+                        </div>
+                    </details>
 
                 </div>
             </div>

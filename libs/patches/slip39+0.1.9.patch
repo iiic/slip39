@@ -51,7 +51,7 @@ index aff1c16..4b5b9ae 100644
      let children = [];
      let idx = 0;
 diff --git a/node_modules/slip39/src/slip39_helper.js b/node_modules/slip39/src/slip39_helper.js
-index 8bcb956..b320d59 100644
+index 8bcb956..787cec6 100644
 --- a/node_modules/slip39/src/slip39_helper.js
 +++ b/node_modules/slip39/src/slip39_helper.js
 @@ -234,7 +234,7 @@ function createDigest(randomData, sharedSecret) {
@@ -101,3 +101,10 @@ index 8bcb956..b320d59 100644
    const result = words.reduce((prev, item) => {
      const index = WORD_LIST_MAP[item];
      if (typeof index === "undefined") {
+@@ -1886,4 +1895,6 @@ exports = module.exports = {
+   crypt,
+   bitsToBytes,
+   WORD_LIST,
++  decodeMnemonic,
++  interpolate,
+ };

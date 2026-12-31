@@ -19,9 +19,172 @@ summary {
     margin-bottom: 15px;
     padding-left: 5px;
 }
+summary h3 {
+    display: inline-block;
+    margin-bottom: 0;
+}
 .prototype {
     color: #FF0000;
     font-weight: bold;
     text-align: center;
     padding: 2em;
+}
+/* Pictures of the shares. The colors stay distinct for color-blind people, the
+   share value has the same one in the words and in the graph. */
+.bits-identifier { color: #00b894; }
+.bits-extendable { color: #ec4647; }
+.bits-exponent { color: #f2a600; }
+.bits-position { color: #008a17; }
+.bits-padding { color: #c2c2c2; }
+.bits-value { color: #257de0; }
+.bits-checksum { color: #666666; }
+.changed {
+    background: #fcf8e3;
+}
+.swatch {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    margin-right: 6px;
+    border-radius: 2px;
+    background: currentColor;
+    vertical-align: -1px;
+}
+.picture {
+    display: flow-root; /* its height includes the margins inside */
+}
+.picture:empty::before {
+    content: "Shown when there are valid shares above.";
+    color: #737373;
+}
+.picture td:first-child {
+    position: relative;
+    padding-left: 23px;
+}
+.picture td .swatch {
+    position: absolute;
+    top: 9px;
+    left: 5px;
+}
+.words {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+    grid-gap: 4px;
+    margin: 0 0 20px;
+    padding: 0;
+    list-style: none;
+    counter-reset: word;
+}
+.words li {
+    padding: 2px 4px 5px;
+    border-radius: 3px;
+    font-size: 13px;
+    white-space: nowrap;
+    counter-increment: word;
+}
+.words li::before {
+    content: counter(word);
+    margin-right: 4px;
+    color: #666666;
+    font-size: 11px;
+}
+.words li:hover {
+    box-shadow: 0 0 0 1px #c2c2c2;
+}
+.words svg {
+    display: block;
+    fill: currentColor;
+}
+.share-value {
+    color: #666666;
+    font-size: 12px;
+    word-break: break-all;
+}
+@media (min-width: 768px) {
+    .picture td:first-child { white-space: nowrap; }
+    .words { grid-template-columns: repeat(5, 1fr); }
+}
+@media (min-width: 1200px) {
+    .words { grid-template-columns: repeat(10, 1fr); }
+}
+.graphs {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+    grid-gap: 0 20px;
+}
+.graphs svg {
+    display: block;
+    width: 100%;
+    height: 240px;
+}
+#graph-shares .checkbox-inline {
+    margin: 0 15px 0 0;
+    padding-top: 0;
+    vertical-align: baseline;
+}
+.graph-legend span {
+    display: inline-block;
+    margin-right: 15px;
+}
+.graph-legend svg {
+    width: 16px;
+    height: 16px;
+    margin-right: 4px;
+    vertical-align: -3px;
+}
+.graphs text {
+    fill: #666666;
+    font-size: 12px;
+    text-anchor: middle;
+}
+.graphs text.graph-value {
+    fill: #191919;
+    font-weight: bold;
+    text-anchor: end;
+}
+.graph-grid { stroke: #e7e7e7; }
+.graph-axis { stroke: #c2c2c2; }
+.graph-line {
+    fill: none;
+    stroke: #9c9c9c;
+    stroke-width: 2px;
+}
+.graph-dots {
+    stroke: #9c9c9c;
+    stroke-width: 3px;
+    stroke-linecap: round;
+}
+.graph-line-possible { stroke-width: 1px; }
+.graph-possible {
+    stroke: #f47230;
+    stroke-width: 5px;
+    stroke-linecap: round;
+}
+.mark {
+    stroke: #ffffff;
+    stroke-width: 2px;
+}
+.mark-known { fill: #257de0; }
+.mark-unknown {
+    fill: #ffffff;
+    stroke: #257de0;
+}
+.mark-digest { fill: #666666; }
+.mark-secret,
+.mark-possible { fill: #f47230; }
+.mark-hover {
+    fill: none;
+    stroke: #191919;
+}
+#tip {
+    position: fixed;
+    z-index: 10;
+    max-width: 300px;
+    padding: 6px 10px;
+    border: 1px solid #c2c2c2;
+    border-radius: 4px;
+    background: #ffffff;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+    font-size: 12px;
+    pointer-events: none;
 }
